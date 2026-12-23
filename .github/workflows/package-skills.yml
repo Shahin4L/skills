@@ -15,23 +15,22 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build one ZIP per SKILL.md folder and a master ZIP
+      - name: Build one ZIP per skill and a master ZIP
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p dist
-          mapfile -d '' manifests < <(find . -type f -name SKILL.md -not -path './.git/*' -print0 | sort -z)
+          mapfile -d '' manifests < <(find skills -mindepth 2 -type f -name SKILL.md -print0 | sort -z)
           if [ "${#manifests[@]}" -ne 41 ]; then
-            echo "Expected 41 SKILL.md files, found ${#manifests[@]}" >&2
+            echo "Expected 41 skill manifests under skills/, found ${#manifests[@]}" >&2
             exit 1
           fi
 
           for manifest in "${manifests[@]}"; do
             skill_dir="$(dirname "$manifest")"
-            skill_name="$(basename "$skill_dir")"
-            rel_dir="${skill_dir#./}"
-            safe_path="$(printf '%s' "$rel_dir" | tr '/' '-')"
-            zip -qr "dist/${safe_path}.zip" "$skill_dir"
+            rel_dir="${skill_dir#skills/}"
+            safe_name="$(printf '%s' "$rel_dir" | tr '/' '-')"
+            (cd "$skill_dir" && zip -qr "$GITHUB_WORKSPACE/dist/${safe_name}.zip" .)
           done
 
           count="$(find dist -maxdepth 1 -type f -name '*.zip' | wc -l)"
