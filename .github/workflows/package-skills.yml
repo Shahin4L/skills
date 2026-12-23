@@ -1,8 +1,10 @@
 name: Package 41 Skills
+
 on:
   push:
     paths:
       - ".github/workflows/package-skills.yml"
+      - "skills/**"
   workflow_dispatch:
 
 permissions:
@@ -15,7 +17,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build one ZIP per skill and a master ZIP
+      - name: Build one ChatGPT-compatible ZIP per skill and a master ZIP
         shell: bash
         run: |
           set -euo pipefail
@@ -23,6 +25,7 @@ jobs:
           mapfile -d '' manifests < <(find skills -mindepth 2 -type f -name SKILL.md -print0 | sort -z)
           if [ "${#manifests[@]}" -ne 41 ]; then
             echo "Expected 41 skill manifests under skills/, found ${#manifests[@]}" >&2
+            printf '%s\n' "${manifests[@]}"
             exit 1
           fi
 
@@ -30,14 +33,26 @@ jobs:
             skill_dir="$(dirname "$manifest")"
             rel_dir="${skill_dir#skills/}"
             safe_name="$(printf '%s' "$rel_dir" | tr '/' '-')"
-            (cd "$skill_dir" && zip -qr "$GITHUB_WORKSPACE/dist/${safe_name}.zip" .)
+            stage="dist/stage-$safe_name"
+            mkdir -p "$stage/skills/$safe_name"
+            cp -a "$skill_dir/." "$stage/skills/$safe_name/"
+            (
+              cd "$stage"
+              zip -qr "../$safe_name.zip" skills
+            )
+            unzip -t "dist/$safe_name.zip" >/dev/null
+            unzip -l "dist/$safe_name.zip" | grep -q "skills/$safe_name/SKILL.md"
+            rm -rf "$stage"
           done
 
           count="$(find dist -maxdepth 1 -type f -name '*.zip' | wc -l)"
           [ "$count" -eq 41 ]
-          (cd dist && zip -q -r ../skills-41-individual-zips-master.zip .)
+          (
+            cd dist
+            zip -q -r ../skills-41-individual-zips-master.zip . -i '*.zip'
+          )
           unzip -t skills-41-individual-zips-master.zip
-          echo "Created $count individual skill ZIPs and master ZIP."
+          echo "Created and validated $count individual skill ZIPs plus the master ZIP."
 
       - name: Upload ZIP packages
         uses: actions/upload-artifact@v4
