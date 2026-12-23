@@ -1,0 +1,51 @@
+name: Package 41 Skills
+on:
+  push:
+    paths:
+      - ".github/workflows/package-skills.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build one ZIP per SKILL.md folder and a master ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          mapfile -d '' manifests < <(find . -type f -name SKILL.md -not -path './.git/*' -print0 | sort -z)
+          if [ "${#manifests[@]}" -ne 41 ]; then
+            echo "Expected 41 SKILL.md files, found ${#manifests[@]}" >&2
+            exit 1
+          fi
+
+          for manifest in "${manifests[@]}"; do
+            skill_dir="$(dirname "$manifest")"
+            skill_name="$(basename "$skill_dir")"
+            rel_dir="${skill_dir#./}"
+            safe_path="$(printf '%s' "$rel_dir" | tr '/' '-')"
+            zip -qr "dist/${safe_path}.zip" "$skill_dir"
+          done
+
+          count="$(find dist -maxdepth 1 -type f -name '*.zip' | wc -l)"
+          [ "$count" -eq 41 ]
+          (cd dist && zip -q -r ../skills-41-individual-zips-master.zip .)
+          unzip -t skills-41-individual-zips-master.zip
+          echo "Created $count individual skill ZIPs and master ZIP."
+
+      - name: Upload ZIP packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: skills-41-individual-zips
+          path: |
+            dist/*.zip
+            skills-41-individual-zips-master.zip
+          if-no-files-found: error
+          retention-days: 30
